@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>スマホで答える</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;min-height:100dvh;background:#7a3e9d;color:#fff;font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;display:flex;flex-direction:column}
+header{display:flex;gap:10px;justify-content:space-between;padding:12px 16px;font-weight:700;font-size:15px;background:rgba(0,0,0,.18);min-height:44px}
+main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px 16px 32px;text-align:center;width:min(560px,100%);margin:0 auto}
+h1{font-size:26px;margin:0;line-height:1.6}p{margin:0;line-height:1.7}small{display:block;font-size:14px;font-weight:500;opacity:.9}
+.q{background:#fff;color:#1b1a22;border-radius:20px;padding:18px 16px;font-size:26px;font-weight:800;line-height:1.9;width:100%;overflow-wrap:anywhere}rt{font-size:.5em;font-weight:600}
+label{display:grid;gap:6px;width:100%;text-align:left;font-weight:700}input{width:100%;min-height:56px;border:0;border-radius:14px;padding:0 16px;font:inherit;font-size:22px;color:#1b1a22;background:#fff}input:focus-visible,button:focus-visible{outline:4px solid #ffb400;outline-offset:2px}
+button{width:100%;min-height:58px;border:0;border-radius:16px;background:#ffe14d;color:#1b1a22;font:inherit;font-size:20px;font-weight:800}button.g{background:none;color:#fff;border:2px solid rgba(255,255,255,.7);font-size:17px;min-height:50px}button:disabled{opacity:.6}
+.a{font-size:34px;font-weight:800;overflow-wrap:anywhere}.p{font-size:58px;font-weight:800;line-height:1.2}.er{background:#ffe14d;color:#1b1a22;border-radius:12px;padding:8px 14px;font-weight:700}form{display:grid;gap:14px;width:100%}[hidden]{display:none}
+</style>
+</head>
+<body>
+<header><span id="me"></span><span id="tt"></span></header>
+<main id="m" aria-live="polite"></main>
+<script>
+// 中継サービス（Firebase Realtime Database）につなぐ。FBC は公開してよい設定（パスワードではない。守るのは Firebase の「ルール」）。先生の画面と、生徒の画面で同じにする
+const FBC={apiKey:"AIzaSyDbTsvWTCzxXRiz68GkJTYaV083aW53vPE",authDomain:"nihongo-game-box.firebaseapp.com",databaseURL:"https://nihongo-game-box-default-rtdb.asia-southeast1.firebasedatabase.app",projectId:"nihongo-game-box",appId:"1:322205681847:web:3c30250f1314ae8ae12532"};
+async function phNet(){if(window.__NET)return window.__NET();if(!FBC)throw new Error('setup');
+ const go=async()=>{const u='https://www.gstatic.com/firebasejs/12.9.0/firebase-',[a,h,d]=await Promise.all(['app','auth','database'].map(x=>import(u+x+'.js')));
+  const ap=a.getApps().length?a.getApp():a.initializeApp(FBC),au=h.getAuth(ap);await au.authStateReady();if(!au.currentUser)await h.signInAnonymously(au);
+  const db=d.getDatabase(ap),r=p=>d.ref(db,p);
+  return {uid:au.currentUser.uid,ts:d.serverTimestamp(),on:(p,f,e)=>d.onValue(r(p),s=>f(s.val()),e||(()=>{})),set:(p,v)=>d.set(r(p),v),rm:p=>d.remove(r(p)),bye:(p,v)=>d.onDisconnect(r(p)).set(v)}};
+ return phLimit(go())}
+const phLimit=p=>Promise.race([p,new Promise((_,n)=>setTimeout(()=>n(new Error('timeout')),15000))]);
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY='ngb_phone',load=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return {}}},keep=o=>{try{localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}};
+let net=null,room='',nick='',pub,res=null,mine='',k='',edit=false,con=true,seen=false,dead='',offs=[],aoff=null,msg='',shown='';
+const J=(a,b)=>`${a}<small lang="id">${b}</small>`;
+function form(e){dead='';shown='';$('#me').textContent='';$('#tt').textContent='';const o=load(),r=room||new URLSearchParams(location.search).get('r')||'';
+ $('#m').innerHTML=`<h1>${J('みんな同じ答え','Jawaban yang Sama')}</h1>${e?`<p class="er">${e}</p>`:''}<form id="jf"><label>${J('部屋の番号','Nomor ruangan')}<input id="r" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(r)}"></label><label>${J('ニックネーム（10文字まで）','Nama panggilan (maks. 10 huruf)')}<input id="n" maxlength="10" autocomplete="off" value="${esc(o.n||'')}"></label><p>${J('本当の名前は、書かないでください。','Jangan tulis nama aslimu.')}</p><button id="jb">${J('入る','Masuk')}</button></form>`;
+ $('#jf').onsubmit=ev=>{ev.preventDefault();const c=$('#r').value.normalize('NFKC').trim(),n=$('#n').value.trim().slice(0,10);if(!/^[1-9]\d{3}$/.test(c))return $('#r').focus();if(!n)return $('#n').focus();join(c,n)}}
+function leave(){offs.forEach(f=>f());offs=[];if(aoff)aoff();aoff=null;pub=undefined;res=null;mine='';k='';seen=false}
+async function join(c,n){room=c;nick=n;leave();$('#m').innerHTML=`<h1>${J('つないでいます…','Menghubungkan…')}</h1>`;
+ const P='rooms/'+c;
+ try{net=net||await phNet();const first=await phLimit(new Promise((y,x)=>{const f=net.on(P+'/pub',v=>{setTimeout(()=>f(),0);y(v)},x)}));if(!first){keep({n});return form(J('この番号の部屋は、ありません。','Ruangan dengan nomor ini tidak ada.'))}
+  await phLimit(net.set(P+'/players/'+net.uid,{n,on:true}))}
+ catch(e){return form(e.message==='setup'?J('まだ準備ができていません。','Belum siap.'):e.message==='timeout'?J('つながりませんでした。インターネットを確かめてください。','Tidak bisa terhubung. Periksa koneksi internet.'):J('この部屋に入れませんでした。先生に聞いてください。','Tidak bisa masuk ke ruangan ini. Tanyakan kepada guru.'))}
+ keep({n,r:c,t:Date.now()});$('#me').textContent=n;const me=P+'/players/'+net.uid;
+ offs.push(net.on('.info/connected',v=>{con=!!v;if(v){net.bye(me+'/on',false).catch(()=>{});net.set(me,{n,on:true}).catch(()=>{})}draw()}));
+ offs.push(net.on(P+'/kick/'+net.uid,v=>{if(v){leave();keep({n});form(J('部屋から出ました。','Kamu sudah keluar dari ruangan.'))}}));
+ offs.push(net.on(P+'/res/'+net.uid,v=>{res=v;if(v)$('#tt').textContent='★ '+v.t+'点';draw()}));
+ offs.push(net.on(P+'/pub',v=>{if(!v){if(seen){leave();keep({n});$('#tt').textContent='';shown='';$('#m').innerHTML=`<h1>${J('ゲームは、終わりました。ありがとう！','Permainan selesai. Terima kasih!')}</h1><button class="g" id="ag">${J('ほかの部屋に入る','Masuk ke ruangan lain')}</button>`;$('#ag').onclick=()=>{room='';form()}}return}
+  seen=true;pub=v;if(v.ph==='lobby')$('#tt').textContent='';if(v.k!==k){k=v.k;mine='';edit=false;msg='';if(aoff)aoff();aoff=v.ph==='lobby'||v.ph==='end'?null:net.on(P+'/ans/'+k+'/'+net.uid,x=>{if(x)mine=x;draw()})}draw()}))}
+function draw(){if(!pub)return;const v=pub,fr=w=>(w||[]).map(a=>a[1]?`<ruby>${esc(a[0])}<rt>${esc(a[1])}</rt></ruby>`:esc(a[0])).join('');let h='';const no=v.n?`<p>${esc(v.n)} / ${esc(v.max)}問目</p>`:'';
+ if(v.ph==='lobby')h=`<h1>${J('入りました！','Kamu sudah masuk!')}</h1><p>${J('先生がスタートするまで、待ってください。','Tunggu sampai guru memulai.')}</p>`;
+ if(v.ph==='write'){const q=`${no}<div class="q">${fr(v.w)}${v.m?`<small lang="id">${esc(v.m)}</small>`:''}</div>`;
+  h=mine&&!edit?`${q}<p>${J('送りました','Terkirim')}</p><p class="a">${esc(mine)}</p><p>${J('「せーの！」まで、見せないでください。','Jangan perlihatkan sebelum 「せーの！」')}</p><button class="g" id="ed">${J('書き直す','Ubah jawaban')}</button>`
+  :`${q}<form id="af"><label>${J('みんなが書きそうな答えを1つ','1 jawaban yang kira-kira ditulis semua orang')}<input id="an" maxlength="20" autocomplete="off" enterkeyhint="send"></label><button>${J('送る','Kirim')}</button></form>`}
+ if(v.ph==='show'){const r=res&&res.k===v.k?res:null;h=!r?`<h1>${J('先生の画面を見てください。','Lihat layar guru.')}</h1>`:`${no}<p class="a">${mine?esc(mine):'—'}</p><p class="p">＋${r.g}点</p><p>${r.c>1?J(r.c+'人が、同じ答えです！',r.c+' orang menjawab sama!'):mine?J('同じ答えの人は、いませんでした。','Tidak ada yang menjawab sama.'):J('答えが、ありませんでした。','Tidak ada jawaban.')}</p><p>${J('合計 '+r.t+'点','Total '+r.t+' poin')}</p>`}
+ if(v.ph==='end'){const r=res&&res.k==='end'?res:null;h=`<h1>${J('終わり！','Selesai!')}</h1>${r?`<p class="p">${r.r}位</p><p>${J('合計 '+r.t+'点','Peringkat '+r.r+', total '+r.t+' poin')}</p>`:''}`}
+ if(!con)h=`<p class="er">${J('インターネットが切れています。','Koneksi internet terputus.')}</p>`+h;if(msg)h+=`<p class="er">${msg}</p>`;
+ if(h===shown)return;const o=$('#an'),ov=o&&o.value,of=o&&document.activeElement===o;shown=h;$('#m').innerHTML=h;const e=$('#an');
+ if(e){if(ov&&e.dataset.k!==0&&draw.k===k)e.value=ov;else if(edit)e.value=mine;if(of||edit)e.focus()}draw.k=k;
+ if($('#ed'))$('#ed').onclick=()=>{edit=true;draw()};
+ if($('#af'))$('#af').onsubmit=ev=>{ev.preventDefault();const t=$('#an').value.trim().slice(0,20);if(!t)return $('#an').focus();const kk=k;net.set('rooms/'+room+'/ans/'+kk+'/'+net.uid,t).then(()=>{if(kk!==k)return;mine=t;edit=false;msg='';draw()},()=>{if(kk!==k||pub.ph!=='write')return;msg=J('送れませんでした。もう一度押してください。','Gagal terkirim. Tekan sekali lagi.');draw()})}}
+(()=>{const o=load(),q=new URLSearchParams(location.search).get('r')||'';if(o.r&&o.n&&(!q||q===o.r)&&Date.now()-(o.t||0)<4*3600e3)join(o.r,o.n);else form()})();
+</script>
+</body>
+</html>
